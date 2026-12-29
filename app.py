@@ -216,6 +216,43 @@ def fronteira(com, piso, ltv, val):
 
 FR = fronteira(com, TP, TL, tuple(tuple(VAL[c][k] for k in ("ltv", "receita_12m", "margem_mes")) for c in CANAIS))
 
+# ------------------------------------------------------------------ faixa de erro do MMM
+def faixas():
+    """Contas por semana no plano, no cenário baixo e no alto do MMM (intervalo de 90%).
+
+    No total, os erros se somam em quadratura: supõe que o erro de uma mídia não depende do erro das outras.
+    Somar todos os piores casos daria uma faixa larga demais.
+    """
+    est = P["contas"]
+    lim = {k: {c: float(MMM[c][k].prever(P["verba"][c])) * P["ganho"][c] for c in CANAIS} for k in ("lo", "hi")}
+    lim = {"lo": {c: min(lim["lo"][c], est[c]) for c in CANAIS}, "hi": {c: max(lim["hi"][c], est[c]) for c in CANAIS}}
+    tot = {}
+    for nome_, peso in (("contas", dict.fromkeys(CANAIS, 1)), ("ltv", LTV)):
+        meio = sum(est[c] * peso[c] for c in CANAIS)
+        tot[nome_] = [meio - np.sqrt(sum(((est[c] - lim["lo"][c]) * peso[c]) ** 2 for c in CANAIS)),
+                      meio + np.sqrt(sum(((lim["hi"][c] - est[c]) * peso[c]) ** 2 for c in CANAIS))]
+    return lim, tot
+
+
+# ------------------------------------------------------------------ a resposta em poucas linhas
+muda_v = {c: (P["verba"][c] - prop_c[c]) * SEM_MES for c in CANAIS}
+relev = .02 * orc_mes
+sobem = [c for c in sorted(CANAIS, key=lambda c: -muda_v[c]) if muda_v[c] > relev][:2]
+descem = [c for c in sorted(CANAIS, key=lambda c: muda_v[c]) if muda_v[c] < -relev][:2]
+ganho_ltv = (R["valor"] / R0["valor"] - 1) * 100
+if sobem and descem and ganho_ltv > .5:
+    e_ = L(" e ", " and ")
+    lista = lambda cs: e_.join(f"**{NOME[c]}** ({brl(abs(muda_v[c]))})" for c in cs)
+    st.success(md(L(f"**Resposta curta:** com os mesmos {brl(orc_mes)}, dá para ganhar cerca de **{br(ganho_ltv, 1)}% a mais de LTV** no mês. "
+                    f"Tire de {lista(descem)} e ponha em {lista(sobem)}.",
+                    f"**Short answer:** with the same {brl(orc_mes)}, you can earn about **{br(ganho_ltv, 1)}% more LTV** this month. "
+                    f"Take from {lista(descem)} and put into {lista(sobem)}.")
+                  + ("" if com else L(" *A conta usa o que as plataformas mostram, então teste antes de mudar muito entre mídias.*",
+                                      " *This uses what the platforms report, so test before moving a lot across channels.*"))), icon="🎯")
+else:
+    st.info(L("**Resposta curta:** a divisão de hoje já está perto da melhor para esta verba. Mexer traz pouco ganho.",
+              "**Short answer:** today's split is already close to the best one for this budget. Moving it brings little."), icon="🎯")
+
 aba = st.tabs([L("O plano do mês", "This month's plan"), (L("Como o MMM acerta a verba", "How the MMM sets the budget") if com else
                 L("Como a curva de Hill acerta a verba", "How the Hill curve sets the budget")),
                L("Quando investir", "When to invest"), L("🎮 Simulador", "🎮 Simulator"), L("Com ou sem MMM", "With or without MMM"), L("Dentro de cada mídia", "Inside each channel"),
@@ -252,6 +289,19 @@ with aba[0]:
                 help=L("Receita de 12 meses de todas as contas ÷ verba total. ", "12-month revenue from all accounts ÷ total budget. ") + vs)
     k[6].metric(L("Tempo para se pagar", "Payback"), f"{br(R['payback'], 1)} {L('meses', 'months')}", dif("payback"), delta_color="inverse", help=vs)
     k[7].metric(L("LTV menos verba", "LTV minus budget"), brl(R["sobra_mil"] * SEM_MES), dif("sobra_mil"), help=vs)
+
+    if com:
+        FX, FT = faixas()
+        n_lo, n_hi = (x * SEM_MES for x in FT["contas"])
+        roi_lo, roi_hi = ((x / (orc * 1000) - 1) * 100 for x in FT["ltv"])
+        caixa(L(f"<b>Quanto confiar nesses números?</b> O MMM tem margem de erro. Com 90% de confiança, o plano traz entre <b>{br(n_lo)} e {br(n_hi)} contas</b>, "
+                f"com CAC entre <b>{reais(orc_mes * 1000 / n_hi)} e {reais(orc_mes * 1000 / n_lo)}</b> e ROI entre <b>{br(roi_lo)}% e {br(roi_hi)}%</b>. "
+                "Use a faixa para definir a meta e o número do meio para acompanhar.",
+                f"<b>How much can you trust these numbers?</b> The MMM has a margin of error. With 90% confidence, the plan brings between <b>{br(n_lo)} and {br(n_hi)} accounts</b>, "
+                f"with CAC between <b>{reais(orc_mes * 1000 / n_hi)} and {reais(orc_mes * 1000 / n_lo)}</b> and ROI between <b>{br(roi_lo)}% and {br(roi_hi)}%</b>. "
+                "Use the range to set the target and the middle number to track it."))
+        st.caption(L("A faixa do total supõe que o erro de uma mídia não depende do erro das outras. Se dependerem, ela fica mais larga.",
+                     "The total range assumes one channel's error doesn't depend on the others'. If it does, the range gets wider."))
 
     v, g = FR.volta.to_numpy(), FR.gasto.to_numpy()
     ok = np.where(v >= 1)[0]
@@ -298,6 +348,8 @@ with aba[0]:
     FMT = {"CAC (R$)": "%.0f", "LTV (R$)": "%.0f", "LTV:CAC": "%.2f", COLS["roi"]: "%.0f", COLS["roas"]: "%.2f"}
     c_mid, c_v, c_n = L("Mídia", "Channel"), L("Verba (R$ mil)", "Budget (R$ K)"), L("Contas esperadas", "Expected accounts")
     tm = pd.DataFrame([{c_mid: NOME[c], c_v: P["verba"][c] * SEM_MES, c_n: P["contas"][c] * SEM_MES,
+                        **({L("Contas: faixa de 90%", "Accounts: 90% range"): f"{br(FX['lo'][c] * SEM_MES)} {L('a', 'to')} {br(FX['hi'][c] * SEM_MES)}",
+                            L("CAC: faixa de 90% (R$)", "CAC: 90% range (R$)"): f"{br(P['verba'][c] * 1000 / FX['hi'][c])} {L('a', 'to')} {br(P['verba'][c] * 1000 / FX['lo'][c])}"} if com else {}),
                         **{COLS[a]: x for a, x in linha(P["verba"][c], P["contas"][c], c).items()}} for c in reversed(ordem)])
     st.dataframe(tm, hide_index=True, width="stretch", column_config={
         n: st.column_config.NumberColumn(format=f_) for n, f_ in {**FMT, c_v: "%.0f", c_n: "%.0f"}.items()})
