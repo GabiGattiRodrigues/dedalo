@@ -1,6 +1,7 @@
 """Dédalo: quanto investir em cada mídia, do canal até a campanha."""
 import base64
 import importlib
+import re
 import sys
 from pathlib import Path
 
@@ -69,6 +70,43 @@ def brl(v, casas=0):
         m = v / 1000
         return f"R$ {br(m, 2)}" + L(" milhões" if abs(round(m, 2)) >= 2 else " milhão", "M")
     return f"R$ {br(v, casas)}{MIL}"
+
+
+def campo_reais(onde, rotulo, padrao, minimo, maximo, chave, ajuda=""):
+    """Campo de verba em reais, com pontos (1.798.000). Também entende "1,8 milhão" e "900 mil". Devolve em R$ mil."""
+    k_ = f"{chave}_{padrao}_{i18n.idioma()}"
+    escrever = lambda mil: f"{int(round(mil * 1000)):,}" if EN else f"{int(round(mil * 1000)):,}".replace(",", ".")
+
+    def ler(texto):
+        t = texto.lower().replace("r$", "").strip()
+        n = re.search(r"\d[\d.,]*", t)
+        if not n:
+            return None
+        n = n.group().rstrip(".,")
+        fator = 1000 if re.search(r"mi(?!l\b)|m\b", t) else 1 if re.search(r"mil\b|k\b", t) else None
+        if fator is None:                                    # valor inteiro: pontos e vírgulas só separam
+            n = re.sub(r"[.,]\d{1,2}$", "", n)               # tira os centavos, se houver
+            return float(re.sub(r"[.,]", "", n)) / 1000
+        n = n.replace(",", "") if EN else n.replace(".", "").replace(",", ".") if "," in n else n
+        return float(n) * fator
+
+    def arrumar():
+        v = ler(st.session_state[k_])
+        aviso = ""
+        if v is None:
+            v, aviso = padrao, L("Não entendi o valor e voltei para o inicial.", "I couldn't read that value, so I went back to the initial one.")
+        elif not minimo <= v <= maximo:
+            v = min(max(v, minimo), maximo)
+            aviso = L(f"Ajustei para {brl(v)}: aqui dá para usar de {brl(minimo)} a {brl(maximo)}.", f"Adjusted to {brl(v)}: this accepts from {brl(minimo)} to {brl(maximo)}.")
+        st.session_state[k_], st.session_state[k_ + "_v"], st.session_state[k_ + "_a"] = escrever(v), v, aviso
+
+    if k_ not in st.session_state:
+        st.session_state[k_] = escrever(st.session_state.get(k_ + "_v", padrao))
+    onde.text_input(rotulo, key=k_, on_change=arrumar,
+                    help=(ajuda + " " + L(f"De {brl(minimo)} a {brl(maximo)}.", f"From {brl(minimo)} to {brl(maximo)}.")).strip().replace("$", "\\$"))
+    if st.session_state.get(k_ + "_a"):
+        onde.caption("⚠️ " + st.session_state[k_ + "_a"].replace("$", "\\$"))
+    return float(st.session_state.get(k_ + "_v", padrao))
 
 
 def md(t):
@@ -153,10 +191,9 @@ piso_pct = e3.slider(L("Mínimo por campanha (% do gasto de hoje)", "Minimum per
 piso = {k: min(v * piso_pct / 100, teto[k]) for k, v in hoje.items()}
 v_min = int(np.ceil(max(sum(piso.values()), total_hoje * .2) * SEM_MES))
 v_max = int(sum(teto["canal"].values()) * SEM_MES)
-orc_mes = e1.number_input(L(f"Verba de {MESES[mes.month - 1]}/{mes.year} (R$ mil)", f"Budget for {MESES[mes.month - 1]} {mes.year} (R$ K)"),
-                          v_min, v_max, int(np.clip(round(total_hoje * SEM_MES), v_min, v_max)), 50,
-                          help=L(f"Começa no ritmo das últimas {SEM_HOJE} semanas.", f"Starts at the pace of the last {SEM_HOJE} weeks."))
-st.caption(md(L(f"A verba é digitada em milhares: {orc_mes} = **{brl(orc_mes)}**.", f"Budget is typed in thousands: {orc_mes} = **{brl(orc_mes)}**.")))
+orc_mes = campo_reais(e1, L(f"Verba de {MESES[mes.month - 1]}/{mes.year} (R$)", f"Budget for {MESES[mes.month - 1]} {mes.year} (R$)"),
+                      int(np.clip(round(total_hoje * SEM_MES), v_min, v_max)), v_min, v_max, "verba_mes",
+                      ajuda=L(f"Começa no ritmo das últimas {SEM_HOJE} semanas.", f"Starts at the pace of the last {SEM_HOJE} weeks."))
 meta = e2.number_input(L("Meta de contas (opcional)", "Target accounts (optional)"), 0, value=0, step=500)
 with st.expander(L("Quanto vale uma conta de cada mídia (dá para editar)", "What an account from each channel is worth (editable)")):
     cols = [L("Receita por mês (R$)", "Revenue per month (R$)"), L("Margem (%)", "Margin (%)"), L("Tempo de vida (meses)", "Lifetime (months)")]
