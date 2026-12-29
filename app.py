@@ -64,6 +64,10 @@ def reais(v, casas=0):
 
 
 def brl(v, casas=0):
+    """Recebe R$ mil. A partir de um milhão, escreve em milhões: 1798 vira R$ 1,80 milhão, não R$ 1.798 mil."""
+    if abs(v) >= 999.5:
+        m = v / 1000
+        return f"R$ {br(m, 2)}" + L(" milhões" if abs(round(m, 2)) >= 2 else " milhão", "M")
     return f"R$ {br(v, casas)}{MIL}"
 
 
@@ -152,6 +156,7 @@ v_max = int(sum(teto["canal"].values()) * SEM_MES)
 orc_mes = e1.number_input(L(f"Verba de {MESES[mes.month - 1]}/{mes.year} (R$ mil)", f"Budget for {MESES[mes.month - 1]} {mes.year} (R$ K)"),
                           v_min, v_max, int(np.clip(round(total_hoje * SEM_MES), v_min, v_max)), 50,
                           help=L(f"Começa no ritmo das últimas {SEM_HOJE} semanas.", f"Starts at the pace of the last {SEM_HOJE} weeks."))
+st.caption(md(L(f"A verba é digitada em milhares: {orc_mes} = **{brl(orc_mes)}**.", f"Budget is typed in thousands: {orc_mes} = **{brl(orc_mes)}**.")))
 meta = e2.number_input(L("Meta de contas (opcional)", "Target accounts (optional)"), 0, value=0, step=500)
 with st.expander(L("Quanto vale uma conta de cada mídia (dá para editar)", "What an account from each channel is worth (editable)")):
     cols = [L("Receita por mês (R$)", "Revenue per month (R$)"), L("Margem (%)", "Margin (%)"), L("Tempo de vida (meses)", "Lifetime (months)")]
@@ -384,14 +389,14 @@ with aba[0]:
                        "dedalo_plano.csv", "text/csv")
 
     st.markdown(L("#### Até onde vale subir a verba", "#### How far it pays to raise the budget"))
-    f = go.Figure(go.Scatter(x=FR.gasto * SEM_MES, y=FR.volta, line=dict(color=AZUL_ESC, width=2.5),
-                             hovertemplate=L("Verba: R$ %{x:,.0f} mil<br>Próximo R$ 1 volta como R$ %{y:.2f}",
-                                             "Budget: R$ %{x:,.0f}K<br>Next R$ 1 returns R$ %{y:.2f}") + "<extra></extra>"))
+    f = go.Figure(go.Scatter(x=FR.gasto * SEM_MES / 1000, y=FR.volta, line=dict(color=AZUL_ESC, width=2.5),
+                             hovertemplate=L("Verba: R$ %{x:,.2f} milhões<br>Próximo R$ 1 volta como R$ %{y:.2f}",
+                                             "Budget: R$ %{x:,.2f}M<br>Next R$ 1 returns R$ %{y:.2f}") + "<extra></extra>"))
     f.add_hline(y=1, line=dict(color=VERMELHO, dash="dash", width=1.5), annotation_text=L("abaixo daqui não se paga", "below this it doesn't pay off"),
                 annotation_position="bottom left")
-    f.add_vline(x=orc_mes, line=dict(color=OURO, width=2), annotation_text=L("sua verba", "your budget"))
+    f.add_vline(x=orc_mes / 1000, line=dict(color=OURO, width=2), annotation_text=L("sua verba", "your budget"))
     lay(f, 320, showlegend=False)
-    f.update_xaxes(title=L("Verba do mês (R$ mil)", "Monthly budget (R$ K)"), tickformat=",.0f", **EIXO)
+    f.update_xaxes(title=L("Verba do mês (R$ milhões)", "Monthly budget (R$ M)"), tickformat=",.1f", **EIXO)
     f.update_yaxes(title=L("LTV por R$ 1 a mais", "LTV per extra R$ 1"), rangemode="tozero", **EIXO)
     st.plotly_chart(f, width="stretch")
 
@@ -677,10 +682,10 @@ with aba[2]:
     ltv_mes = lambda b: vs_(b / sem_m) * mult * sem_m / 1000
     cont_mes = cn.prever(ano / sem_m) * mult * sem_m
     f = go.Figure()
-    f.add_bar(x=nomes_m, y=ano, marker_color=[OURO if a > orc_ano / 12 * 1.05 else AZUL for a in ano], text=[br(a) for a in ano], textposition="inside", insidetextanchor="end")
-    f.add_hline(y=orc_ano / 12, line=dict(color=CINZA_ESC, dash="dash", width=1.5))
+    f.add_bar(x=nomes_m, y=ano / 1000, marker_color=[OURO if a > orc_ano / 12 * 1.05 else AZUL for a in ano], text=[br(a / 1000, 2) for a in ano], textposition="inside", insidetextanchor="end")
+    f.add_hline(y=orc_ano / 12000, line=dict(color=CINZA_ESC, dash="dash", width=1.5))
     lay(f, 340, showlegend=False)
-    f.update_yaxes(title=L("Verba do mês (R$ mil)", "Monthly budget (R$ K)"), tickformat=",.0f", range=[0, max(ano) * 1.15], **EIXO)
+    f.update_yaxes(title=L("Verba do mês (R$ milhões)", "Monthly budget (R$ M)"), tickformat=",.1f", range=[0, max(ano) / 1000 * 1.15], **EIXO)
     st.plotly_chart(f, width="stretch")
     ganho_ano = (ltv_mes(ano).sum() / ltv_mes(igual).sum() - 1) * 100
     fortes = [nomes_m[i] for i in range(12) if ano[i] > orc_ano / 12 * 1.05]
