@@ -824,33 +824,61 @@ spend adds up exactly to channel spend every week, and the MMM curves are the on
 """))
 
 # ================================================================== GLOSSÁRIO
+# (termo PT, termo EN, o que é PT, o que é EN, exemplo PT, exemplo EN)
+GLOSSARIO = [
+    ("MMM (Marketing Mix Modeling)", "MMM (Marketing Mix Modeling)",
+     "Modelo que olha o histórico da empresa toda e estima quanto cada mídia trouxe de verdade.",
+     "A model that looks at the whole company's history and estimates how much each channel really brought.",
+     "em semanas parecidas, sem YouTube vieram 5.000 contas; com R$ 20 mil de YouTube, 5.150. O YouTube trouxe umas 150.",
+     "in similar weeks, 5,000 accounts came without YouTube and 5,150 with R$ 20K on YouTube. YouTube brought about 150."),
+    ("Conta atribuída", "Attributed account", "Conta que a plataforma credita ao anúncio.", "An account the platform credits to the ad.",
+     "a pessoa já ia abrir a conta, buscou o nome da empresa e clicou no anúncio. A plataforma conta como dela.",
+     "someone was already going to open an account, searched for the company's name and clicked the ad. The platform takes the credit."),
+    ("Conta incremental", "Incremental account", "Conta que não existiria sem a mídia.", "An account that wouldn't exist without the media.",
+     "vieram 1.000 contas, mas 600 viriam de qualquer jeito. As incrementais são 400.",
+     "1,000 accounts came in, but 600 would have come anyway. The incremental ones are 400."),
+    ("Régua", "Yardstick", "Contas incrementais ÷ contas atribuídas. Corrige o que a plataforma mostra.",
+     "Incremental accounts ÷ attributed accounts. It corrects what the platform shows.",
+     "400 ÷ 1.000 = 0,40. De cada 10 contas que a plataforma mostra, 4 são da mídia.",
+     "400 ÷ 1,000 = 0.40. Out of every 10 accounts the platform shows, 4 come from the media."),
+    ("Curva de Hill", "Hill curve", "Curva que sobe e depois deita: quanto mais verba, menos o próximo real traz.",
+     "A curve that rises and then flattens: the more budget, the less the next real brings.",
+     "os primeiros R$ 30 mil trazem 500 contas, os R$ 30 mil seguintes trazem 167, os outros 83.",
+     "the first R$ 30K bring 500 accounts, the next R$ 30K bring 167, and the next 83."),
+    ("Curva em S", "S-shaped curve", "Curva que demora a engrenar: com pouca verba, quase não traz resultado.",
+     "A curve that is slow to take off: with little budget, it barely brings results.",
+     "com R$ 15 mil vêm 150 contas; com o dobro, 500. É o caso em que juntar a verba em pulsos pode valer.",
+     "R$ 15K bring 150 accounts; twice that brings 500. That's when packing the budget into pulses can pay off."),
+    ("Saturação", "Saturation", "Quando a curva deitou e mais verba quase não traz resultado.", "When the curve has flattened and more budget barely brings results.",
+     "a campanha foi de R$ 90 mil para R$ 120 mil e só vieram 50 contas a mais: R$ 600 cada uma.",
+     "the campaign went from R$ 90K to R$ 120K and only 50 more accounts came in: R$ 600 each."),
+    ("Adstock", "Adstock", "O efeito do anúncio que fica para as semanas seguintes.", "The ad's effect that carries over into the following weeks.",
+     "com 50% de memória, o efeito de um anúncio é 50 nesta semana, 25 na próxima, 12 na outra...",
+     "with 50% carryover, an ad's effect is 50 this week, 25 next week, 12 the week after..."),
+    ("Pulso", "Pulse", "Alternar períodos com e sem investimento.", "Alternating periods with and without spending.",
+     "R$ 60 mil numa semana e nada na outra, em vez de R$ 30 mil nas duas.", "R$ 60K one week and nothing the next, instead of R$ 30K in both."),
+    ("Faixa de 90%", "90% range", "Os valores que combinam com os dados. O número do meio é o mais provável, mas não é certeza.",
+     "The values that fit the data. The middle number is the most likely one, but it isn't certain.",
+     "“de 1.900 a 3.000 contas” quer dizer: prometa 1.900, trabalhe para mais.", "“1,900 to 3,000 accounts” means: promise 1,900, work for more."),
+    ("CAC", "CAC", "Verba ÷ contas novas.", "Budget ÷ new accounts.", "R$ 100 mil ÷ 500 contas = R$ 200.", "R$ 100K ÷ 500 accounts = R$ 200."),
+    ("LTV", "LTV", "Margem que uma conta deixa enquanto está ativa.", "The margin an account leaves while it's active.",
+     "R$ 24 por mês × 50% de margem × 30 meses = R$ 360.", "R$ 24 a month × 50% margin × 30 months = R$ 360."),
+    ("LTV:CAC", "LTV:CAC", "Quantas vezes o valor da conta paga o custo dela.", "How many times an account's value covers its cost.",
+     "R$ 360 ÷ R$ 200 = 1,8. Abaixo de 1, dá prejuízo.", "R$ 360 ÷ R$ 200 = 1.8. Below 1, it loses money."),
+    ("ROI esperado", "Expected ROI", "(LTV − verba) ÷ verba. Quanto sobra para cada real investido.", "(LTV − budget) ÷ budget. What's left for each real invested.",
+     "(360 − 200) ÷ 200 = 80%. Cada R$ 1 volta e traz mais R$ 0,80.", "(360 − 200) ÷ 200 = 80%. Each R$ 1 comes back with another R$ 0.80."),
+    ("ROAS ponderado (blended)", "Blended ROAS", "Receita total ÷ verba total.", "Total revenue ÷ total budget.",
+     "uma campanha de R$ 10 mil com ROAS 5 e uma de R$ 90 mil com ROAS 1 dão 1,4, não a média 3.",
+     "a R$ 10K campaign with ROAS 5 and a R$ 90K one with ROAS 1 give 1.4, not the average of 3."),
+    ("Volta do próximo R$ 1", "Return on the next R$ 1", "Quanto o próximo real gasto traz de LTV. Abaixo de 1, não se paga.",
+     "How much LTV the next real brings. Below 1, it doesn't pay off.",
+     "mais R$ 1.000 trazem 3 contas de R$ 330: voltam R$ 990, ou R$ 0,99 por real.", "another R$ 1,000 brings 3 accounts worth R$ 330: R$ 990 back, or R$ 0.99 per real."),
+    ("Erro no teste (MAPE)", "Test error (MAPE)", "Quanto a curva erra, em média, em semanas que ela não viu.", "How much the curve misses, on average, on weeks it hasn't seen.",
+     "vieram 200 contas e a curva dizia 180: errou 10%.", "200 accounts came in and the curve said 180: it missed by 10%."),
+]
 with aba[7]:
-    for t, d in L([
-        ("MMM (Marketing Mix Modeling)", "Modelo que olha o histórico da empresa toda e estima quanto cada mídia trouxe de verdade."),
-        ("Conta incremental", "Conta que não existiria sem a mídia."), ("Conta atribuída", "Conta que a plataforma credita ao anúncio."),
-        ("Régua", "Contas incrementais ÷ contas atribuídas. Corrige o que a plataforma mostra."),
-        ("Curva de Hill", "Curva que sobe e depois deita: quanto mais verba, menos o próximo real traz."),
-        ("Saturação", "Quando a curva deitou e mais verba quase não traz resultado."),
-        ("Adstock", "O efeito do anúncio que fica para as semanas seguintes."), ("Pulso", "Alternar períodos com e sem investimento."),
-        ("ROI esperado", "(LTV − verba) ÷ verba. Quanto sobra para cada real investido."),
-        ("CAC", "Verba ÷ contas novas."), ("LTV", "Margem que uma conta deixa enquanto está ativa."),
-        ("LTV:CAC", "Quantas vezes o valor da conta paga o custo dela."),
-        ("ROAS ponderado (blended)", "Receita total ÷ verba total."), ("Volta do próximo R$ 1", "Quanto o próximo real gasto traz de LTV. Abaixo de 1, não se paga."),
-        ("Erro no teste (MAPE)", "Quanto a curva erra, em média, em semanas que ela não viu."),
-    ], [
-        ("MMM (Marketing Mix Modeling)", "A model that looks at the whole company's history and estimates how much each channel really brought."),
-        ("Incremental account", "An account that wouldn't exist without the media."), ("Attributed account", "An account the platform credits to the ad."),
-        ("Yardstick", "Incremental accounts ÷ attributed accounts. It corrects what the platform shows."),
-        ("Hill curve", "A curve that rises and then flattens: the more budget, the less the next real brings."),
-        ("Saturation", "When the curve has flattened and more budget barely brings results."),
-        ("Adstock", "The ad's effect that carries over into the following weeks."), ("Pulse", "Alternating periods with and without spending."),
-        ("Expected ROI", "(LTV − budget) ÷ budget. What's left for each real invested."),
-        ("CAC", "Budget ÷ new accounts."), ("LTV", "The margin an account leaves while it's active."),
-        ("LTV:CAC", "How many times an account's value covers its cost."),
-        ("Blended ROAS", "Total revenue ÷ total budget."), ("Return on the next R$ 1", "How much LTV the next real brings. Below 1, it doesn't pay off."),
-        ("Test error (MAPE)", "How much the curve misses, on average, on weeks it hasn't seen."),
-    ]):
-        st.markdown(md(f"**{t}**: {d}"))
+    for t_pt, t_en, d_pt, d_en, e_pt, e_en in GLOSSARIO:
+        st.markdown(md(L(f"**{t_pt}**: {d_pt}  \n🧪 *Exemplo:* {e_pt}", f"**{t_en}**: {d_en}  \n🧪 *Example:* {e_en}")))
 st.divider()
 st.caption(L("Base sintética. Por Gabriela Gatti Rodrigues.", "Synthetic data. By Gabriela Gatti Rodrigues.")
            + " · [Portfólio](https://gabigattirodrigues.github.io/)")
