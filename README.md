@@ -6,9 +6,10 @@ cada campanha. Para quem ainda não tem MMM, há o modo **só curva de Hill**.
 🌐 Português e inglês: botão no topo (ou `?lang=en` na URL).
 
 ## O que tem
-- **O plano do mês:** verba por mídia e por campanha, CAC, LTV:CAC, ROAS ponderado, tempo para se pagar, verba necessária para uma
+- **O plano do mês:** verba por mídia e por campanha, CAC, LTV, ROI esperado, ROAS ponderado, tempo para se pagar, verba necessária para uma
   meta e até onde o próximo real ainda se paga.
 - **Como a verba é decidida:** passo a passo com os números da tela, no modo com MMM e no modo só curva de Hill.
+- **Quando investir:** adstock de cada mídia, pulsos × investimento uniforme e em que época do ano intensificar.
 - **Com ou sem MMM:** as duas decisões lado a lado e qual acerta mais na base simulada.
 - **Dá para confiar?** Faixa de erro do MMM por mídia e os limites do método.
 

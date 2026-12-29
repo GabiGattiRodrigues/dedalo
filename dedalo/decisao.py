@@ -99,3 +99,48 @@ def planejar_sem_mmm(orc, canais, camps, hill_c, piso, teto, ltv):
     gasto = dict(zip(ks, x))
     return dict(campanhas=gasto, verba={c: sum(gasto[k] for k in camps[c]) for c in canais},
                 contas={c: sum(float(hill_c[k].prever(gasto[k])) for k in camps[c]) for c in canais})
+
+
+# ------------------------------------------------------------------ quando investir
+LAG = 8      # semanas de memória do anúncio, igual ao Meridian do Prisma
+
+
+def pesos_adstock(decay):
+    """Quanto do efeito de R$ 1 acontece em cada semana (soma 1)."""
+    w = decay ** np.arange(LAG)
+    return w / w.sum()
+
+
+# calendário de 52 semanas: em quais delas há investimento
+CALENDARIOS = {
+    "uniforme": np.ones(52), "pulso": np.arange(52) % 2 == 0, "meses_alternados": np.arange(52) % 8 < 4,
+    "trimestre": np.arange(52) % 13 < 4, "semestre": np.arange(52) < 26, "um_mes": np.arange(52) < 4,
+}
+
+
+def simular_calendario(liga, verba, resposta, decay):
+    """Contas do ano por canal gastando a mesma verba (média semanal `verba`) só nas semanas ligadas."""
+    liga = np.asarray(liga, float)
+    forma = liga / liga.sum() * len(liga)
+    return {c: float(np.sum(resposta(c, np.convolve(forma * verba[c], pesos_adstock(decay[c]))))) for c in verba}
+
+
+def dividir_ano(verba_ano, valor_semana, indice, sensib, piso, teto, passos=600):
+    """Reparte a verba do ano em 12 meses. `sensib` = quanto o retorno do anúncio acompanha a procura (0 a 1)."""
+    mult = 1 + sensib * (np.asarray(indice) - 1)
+    sem = 52 / 12
+    b = np.full(12, piso, float)
+    passo = (verba_ano / sem - b.sum()) / passos
+    for _ in range(passos):
+        ganho = np.where(b + passo <= teto + 1e-9, mult * (valor_semana(b + passo) - valor_semana(b)), -np.inf)
+        if not np.isfinite(ganho).any():
+            break
+        b[int(np.argmax(ganho))] += passo
+    return b * sem, mult
+
+
+def ajustar_fronteira(gasto, resultado):
+    """Curva suave (Hill) em cima dos pontos de verba × resultado."""
+    x, y = np.asarray(gasto, float), np.asarray(resultado, float)
+    p, _ = curve_fit(M.hill, x, y, p0=[y.max() * 1.5, np.median(x), 1.0], bounds=([y.max() * .8, x.min() * .1, .3], [y.max() * 20, x.max() * 30, 3]), maxfev=20000)
+    return Curva(*map(float, p))

@@ -103,6 +103,9 @@ mes = (base.semana.max() + pd.Timedelta(days=14)).to_period("M")
 SEM_MES = mes.days_in_month / 7
 MESES = i18n.MESES_EN if EN else i18n.MESES_PT
 
+ADS = pd.read_csv(RAIZ / "dados/mmm_adstock.csv").set_index("canal")
+SAZ = pd.read_csv(RAIZ / "dados/sazonalidade.csv")
+
 # ------------------------------------------------------------------ capa
 i18n.seletor()
 h1, h2 = st.columns([1, 1.25], vertical_alignment="center", gap="large")
@@ -173,6 +176,17 @@ faz = plano_com if com else plano_sem
 atrib = lambda gk: {c: sum(float(HILL[k].prever(gk[k])) for k in CAMPS[c]) for c in CANAIS}
 mmm_de = lambda gc, col="est": {c: float(MMM[c][col].prever(gc[c])) for c in CANAIS}
 contas_prop = mmm_de(prop_c) if com else atrib(prop_k)
+# contas esperadas por campanha: o total da mídia repartido pelo peso de cada curva de Hill
+ATR_K = {k: float(HILL[k].prever(P["campanhas"][k])) for k in TODAS}
+CONTAS_K = {k: P["contas"][c] * ATR_K[k] / max(sum(ATR_K[q] for q in CAMPS[c]), 1e-9) for c in CANAIS for k in CAMPS[c]}
+
+
+def linha(gasto, contas, c):
+    """CAC, LTV, ROI e ROAS de uma mídia ou campanha (gasto em R$ mil)."""
+    g, n = max(gasto * 1000, 1e-9), max(contas, 1e-9)
+    return dict(cac=g / n, ltv=LTV[c], ltv_cac=n * LTV[c] / g, roi=(n * LTV[c] / g - 1) * 100, roas=n * VAL[c]["receita_12m"] / g)
+
+
 R, R0 = D.resumo(P["verba"], P["contas"], VAL), D.resumo(prop_c, contas_prop, VAL)
 
 
@@ -192,7 +206,7 @@ FR = fronteira(com, TP, TL, tuple(tuple(VAL[c][k] for k in ("ltv", "receita_12m"
 
 aba = st.tabs([L("O plano do mês", "This month's plan"), (L("Como o MMM acerta a verba", "How the MMM sets the budget") if com else
                 L("Como a curva de Hill acerta a verba", "How the Hill curve sets the budget")),
-               L("Com ou sem MMM", "With or without MMM"), L("Dentro de cada mídia", "Inside each channel"),
+               L("Quando investir", "When to invest"), L("Com ou sem MMM", "With or without MMM"), L("Dentro de cada mídia", "Inside each channel"),
                L("Dá para confiar?", "Can you trust it?"), L("Glossário", "Glossary")])
 
 # ================================================================== PLANO
@@ -210,16 +224,22 @@ with aba[0]:
     def dif(k):
         d = (R[k] / R0[k] - 1) * 100
         return f"{br(d, 1)}%" if round(d, 1) else None
-    k = st.columns(3) + st.columns(3)
+    k = st.columns(4) + st.columns(4)
     k[0].metric(L("Contas que a mídia traz", "Accounts media brings") if com else L("Contas segundo a plataforma", "Accounts per the platforms"),
                 br(R["contas"] * SEM_MES), dif("contas"), help=vs)
     k[1].metric("CAC", reais(R["cac"]), dif("cac"), delta_color="inverse", help=L("Verba ÷ contas. ", "Budget ÷ accounts. ") + vs)
-    k[2].metric("LTV:CAC", f"{br(R['ltv_cac'], 2)}×", dif("ltv_cac"),
+    k[2].metric(L("LTV por conta", "LTV per account"), reais(R["valor"] / R["contas"]),
+                help=L("Margem que cada conta deixa enquanto está ativa.", "The margin each account leaves while it's active."))
+    k[3].metric("LTV:CAC", f"{br(R['ltv_cac'], 2)}×", dif("ltv_cac"),
                 help=L("Quantas vezes o valor da conta paga o custo dela. ", "How many times an account's value covers its cost. ") + vs)
-    k[3].metric(L("ROAS ponderado (12 meses)", "Blended ROAS (12 months)"), f"{br(R['roas'], 2)}×", dif("roas"),
+    k[4].metric(L("ROI esperado", "Expected ROI"), f"{br((R['ltv_cac'] - 1) * 100)}%",
+                f"{br((R['ltv_cac'] - R0['ltv_cac']) * 100, 1)} p.p.",
+                help=L("(LTV − verba) ÷ verba. 100% = cada R$ 1 volta e traz mais R$ 1. ",
+                       "(LTV − budget) ÷ budget. 100% = each R$ 1 comes back with another R$ 1. ").replace("$", "\\$") + vs)
+    k[5].metric(L("ROAS ponderado (12 meses)", "Blended ROAS (12 months)"), f"{br(R['roas'], 2)}×", dif("roas"),
                 help=L("Receita de 12 meses de todas as contas ÷ verba total. ", "12-month revenue from all accounts ÷ total budget. ") + vs)
-    k[4].metric(L("Tempo para se pagar", "Payback"), f"{br(R['payback'], 1)} {L('meses', 'months')}", dif("payback"), delta_color="inverse", help=vs)
-    k[5].metric(L("LTV menos verba", "LTV minus budget"), brl(R["sobra_mil"] * SEM_MES), dif("sobra_mil"), help=vs)
+    k[6].metric(L("Tempo para se pagar", "Payback"), f"{br(R['payback'], 1)} {L('meses', 'months')}", dif("payback"), delta_color="inverse", help=vs)
+    k[7].metric(L("LTV menos verba", "LTV minus budget"), brl(R["sobra_mil"] * SEM_MES), dif("sobra_mil"), help=vs)
 
     v, g = FR.volta.to_numpy(), FR.gasto.to_numpy()
     ok = np.where(v >= 1)[0]
@@ -261,22 +281,41 @@ with aba[0]:
                          f"**In one sentence:** take from **{NOME[desce]}** ({brl((prop_c[desce] - P['verba'][desce]) * SEM_MES)} less) and put "
                          f"more into **{NOME[sobe]}** ({brl((P['verba'][sobe] - prop_c[sobe]) * SEM_MES)} more).")))
 
-    st.markdown(L("#### 2º: quanto vai para cada campanha", "#### 2nd: how much goes to each campaign"))
-    c_camp, c_hj, c_pl, c_var, c_faz = (L("Campanha", "Campaign"), L("Hoje (R$ mil)", "Today (R$ K)"), L("Plano (R$ mil)", "Plan (R$ K)"),
+    COLS = {"cac": "CAC (R$)", "ltv": "LTV (R$)", "ltv_cac": "LTV:CAC", "roi": L("ROI esperado (%)", "Expected ROI (%)"),
+            "roas": L("ROAS 12 meses", "12-month ROAS")}
+    FMT = {"CAC (R$)": "%.0f", "LTV (R$)": "%.0f", "LTV:CAC": "%.2f", COLS["roi"]: "%.0f", COLS["roas"]: "%.2f"}
+    c_mid, c_v, c_n = L("Mídia", "Channel"), L("Verba (R$ mil)", "Budget (R$ K)"), L("Contas esperadas", "Expected accounts")
+    tm = pd.DataFrame([{c_mid: NOME[c], c_v: P["verba"][c] * SEM_MES, c_n: P["contas"][c] * SEM_MES,
+                        **{COLS[a]: x for a, x in linha(P["verba"][c], P["contas"][c], c).items()}} for c in reversed(ordem)])
+    st.dataframe(tm, hide_index=True, width="stretch", column_config={
+        n: st.column_config.NumberColumn(format=f_) for n, f_ in {**FMT, c_v: "%.0f", c_n: "%.0f"}.items()})
+
+    st.markdown(L("#### 2º: a verba sugerida para cada campanha", "#### 2nd: the suggested budget for each campaign"))
+    c_camp, c_hj, c_pl, c_var, c_faz = (L("Campanha", "Campaign"), L("Hoje (R$ mil)", "Today (R$ K)"), L("Verba sugerida (R$ mil)", "Suggested budget (R$ K)"),
                                        L("Variação (%)", "Change (%)"), L("O que fazer", "What to do"))
     var = {q: P["campanhas"][q] / prop_k[q] - 1 for q in TODAS}
-    tb = pd.DataFrame([{c_camp: camp(q), c_faz: (L("▲ Aumentar", "▲ Increase") if var[q] > .1 else L("▼ Reduzir", "▼ Reduce") if var[q] < -.1
-                                                else L("● Manter", "● Keep")),
-                        L("Atenção", "Watch out"): L("👀 Testar antes", "👀 Test first") if var[q] > .1 and q.split("|")[1] in SUSPEITAS else "",
-                        c_hj: prop_k[q] * SEM_MES, c_pl: P["campanhas"][q] * SEM_MES, c_var: var[q] * 100}
-                       for c in reversed(ordem) for q in sorted(CAMPS[c], key=lambda q: -P["campanhas"][q])])
+    ks = [q for c in reversed(ordem) for q in sorted(CAMPS[c], key=lambda q: -P["campanhas"][q])]
+    f = go.Figure()
+    f.add_bar(y=[camp(q) for q in ks[::-1]], x=[prop_k[q] * SEM_MES for q in ks[::-1]], orientation="h", name=L("Hoje", "Today"), marker_color=CINZA)
+    f.add_bar(y=[camp(q) for q in ks[::-1]], x=[P["campanhas"][q] * SEM_MES for q in ks[::-1]], orientation="h", name=L("Verba sugerida", "Suggested budget"),
+              marker_color=OURO, text=[br(P["campanhas"][q] * SEM_MES) for q in ks[::-1]], textposition="outside")
+    lay(f, 620, barmode="group", bargap=.3)
+    f.update_xaxes(title=L("R$ mil no mês", "R$ K in the month"), **EIXO)
+    st.plotly_chart(f, width="stretch")
+    lk = {q: linha(P["campanhas"][q], CONTAS_K[q], q.split("|")[0]) for q in ks}
+    tb = pd.DataFrame([{c_camp: camp(q), c_pl: P["campanhas"][q] * SEM_MES, c_var: var[q] * 100, c_n: CONTAS_K[q] * SEM_MES,
+                        **{COLS[a]: lk[q][a] for a in ("cac", "ltv", "roi", "roas")},
+                        c_faz: (L("▲ Aumentar", "▲ Increase") if var[q] > .1 else L("▼ Reduzir", "▼ Reduce") if var[q] < -.1 else L("● Manter", "● Keep"))
+                        + (L(" · 👀 testar antes", " · 👀 test first") if var[q] > .1 and q.split("|")[1] in SUSPEITAS else ""),
+                        c_hj: prop_k[q] * SEM_MES} for q in ks])
     st.dataframe(tb, hide_index=True, width="stretch", height=38 + 35 * len(tb), column_config={
-        c_hj: st.column_config.NumberColumn(format="%.0f"), c_pl: st.column_config.NumberColumn(format="%.0f"),
-        c_var: st.column_config.NumberColumn(format="%+.0f")})
+        n: st.column_config.NumberColumn(format=f_) for n, f_ in {**FMT, c_pl: "%.0f", c_hj: "%.0f", c_var: "%+.0f", c_n: "%.0f"}.items()})
     st.caption(L("“Hoje” já está ajustado para o tamanho da verba informada. Nenhuma campanha passa do maior gasto semanal que já teve. "
-                 "👀 = campanha que costuma pegar gente que já viria (marca, remarketing, cupom): a curva dela pode ser otimista.",
+                 "👀 = campanha que costuma pegar gente que já viria (marca, remarketing, cupom): a curva dela pode ser otimista. ROI negativo = campanha que só está no plano por causa do gasto mínimo.",
                  "“Today” is already scaled to the budget entered. No campaign goes above the highest weekly spend it has had. "
-                 "👀 = a campaign that often catches people who would come anyway (brand, remarketing, coupons): its curve may be optimistic."))
+                 "👀 = a campaign that often catches people who would come anyway (brand, remarketing, coupons): its curve may be optimistic. Negative ROI = a campaign that's only in the plan because of the minimum spend.")
+               + (L(" O MMM dá as contas da mídia inteira; a parte de cada campanha é repartida pela curva de Hill.",
+                    " The MMM gives the whole channel's accounts; each campaign's share is split by its Hill curve.") if com else ""))
     st.download_button(L("Baixar o plano (CSV)", "Download the plan (CSV)"), tb.round(1).to_csv(index=False, **CSV).encode("utf-8-sig"),
                        "dedalo_plano.csv", "text/csv")
 
@@ -424,8 +463,169 @@ def passo_a_passo_hill():
 with aba[1]:
     (passo_a_passo_mmm if com else passo_a_passo_hill)()
 
-# ================================================================== COM OU SEM
+# ================================================================== QUANDO INVESTIR
+mix = {c: {k: P["campanhas"][k] / max(P["verba"][c], 1e-9) for k in CAMPS[c]} for c in CANAIS}
+
+
+def resposta(c, x):
+    """Contas por semana da mídia com gasto x, mantendo a divisão de campanhas do plano."""
+    if com:
+        return MMM[c]["est"].prever(x) * P_COM["ganho"][c]
+    return sum(HILL[k].prever(np.asarray(x) * mix[c][k]) for k in CAMPS[c])
+
+
 with aba[2]:
+    st.markdown(L("### Quando investir", "### When to invest"))
+    st.markdown(L("O plano do mês diz **quanto e onde**. Aqui a pergunta é **quando**: todo mês igual ou em pulsos? E em qual época do ano?",
+                  "The monthly plan says **how much and where**. Here the question is **when**: the same every month or in pulses? And at what "
+                  "time of year?"))
+    if com:
+        st.markdown(L("#### 1. Quanto tempo o anúncio continua rendendo (adstock)", "#### 1. How long the ad keeps working (adstock)"))
+        st.markdown(L("Quem vê um anúncio hoje pode abrir a conta só daqui a duas semanas. Esse efeito que fica é o **adstock**, e cada mídia tem o seu.",
+                      "Someone who sees an ad today may only open the account two weeks later. That lingering effect is **adstock**, and each channel "
+                      "has its own."))
+        f = go.Figure()
+        for c, cor in zip(CANAIS, (AZUL, OURO, VERDE, VERMELHO, "#8a5cd6", CINZA_ESC)):
+            f.add_scatter(x=list(range(1, D.LAG + 1)), y=D.pesos_adstock(ADS.media[c]) * 100, name=NOME[c], mode="lines+markers", line=dict(color=cor, width=2.5),
+                          hovertemplate=L("Semana %{x}: %{y:.0f}% do efeito", "Week %{x}: %{y:.0f}% of the effect") + f"<extra>{NOME[c]}</extra>")
+        lay(f, 380)
+        f.update_xaxes(title=L("Semanas depois do investimento (1 = a própria semana)", "Weeks after spending (1 = the same week)"), dtick=1, **EIXO)
+        f.update_yaxes(title=L("% do efeito total", "% of the total effect"), rangemode="tozero", **EIXO)
+        st.plotly_chart(f, width="stretch")
+        w1 = {c: D.pesos_adstock(ADS.media[c])[0] * 100 for c in CANAIS}
+        ate90 = lambda k: int(np.argmax(np.cumsum(D.pesos_adstock(k)) >= .9)) + 1
+        st.dataframe(pd.DataFrame([{L("Mídia", "Channel"): NOME[c], L("Efeito na própria semana (%)", "Effect in the same week (%)"): round(w1[c]),
+                                    L("Efeito que fica para depois (%)", "Effect that carries over (%)"): round(100 - w1[c]),
+                                    L("Semanas até sair 90% do efeito", "Weeks until 90% of the effect"): ate90(ADS.media[c]),
+                                    L("Faixa do MMM (semanas)", "MMM range (weeks)"): f"{ate90(ADS.lo[c])}–{ate90(ADS.hi[c])}"} for c in CANAIS]),
+                     hide_index=True, width="stretch")
+        dur, cur = max(CANAIS, key=ADS.media.get), min(CANAIS, key=ADS.media.get)
+        caixa(L(f"<b>Exemplo com R$ 100 mil numa semana só:</b> em <b>{NOME[dur]}</b>, {br(w1[dur])}% do efeito sai na própria semana e "
+                f"{br(100 - w1[dur])}% vem depois. Em <b>{NOME[cur]}</b>, {br(w1[cur])}% sai na hora. Na prática, {NOME[cur]} para de render quase junto "
+                f"com a verba, e {NOME[dur]} aguenta melhor uma pausa curta.",
+                f"<b>Example with R$ 100K in a single week:</b> in <b>{NOME[dur]}</b>, {br(w1[dur])}% of the effect comes in the same week and "
+                f"{br(100 - w1[dur])}% comes later. In <b>{NOME[cur]}</b>, {br(w1[cur])}% comes right away. In practice, {NOME[cur]} stops working almost as "
+                f"soon as the money stops, and {NOME[dur]} copes better with a short pause."), "passo")
+        st.caption(L("A faixa é larga em quase todas: o MMM não tem muita certeza da duração. Use como direção.",
+                     "The range is wide for almost all of them: the MMM isn't very sure about the duration. Use it as a direction."))
+        decay = ADS.media.to_dict()
+    else:
+        st.info(L("**Sem MMM não dá para medir o adstock**, o efeito que fica para as semanas seguintes. As contas abaixo supõem que todo o efeito sai "
+                  "na própria semana, então os pulsos parecem piores do que são. Com MMM, a perda de alternar semanas é bem menor.",
+                  "**Without the MMM there's no way to measure adstock**, the effect that carries over. The math below assumes the whole effect happens in "
+                  "the same week, so pulses look worse than they are. With the MMM, the loss from alternating weeks is much smaller."), icon="📈")
+        decay = {c: 0.0 for c in CANAIS}
+
+    st.markdown(L("#### 2. Pulsos ou investimento uniforme?", "#### 2. Pulses or even spending?") if com else
+                L("#### 1. Pulsos ou investimento uniforme?", "#### 1. Pulses or even spending?"))
+    st.markdown(md(L(f"A mesma verba do ano ({brl(sum(P['verba'].values()) * 52)}, o ritmo do seu plano), gasta de seis jeitos diferentes.",
+                     f"The same annual budget ({brl(sum(P['verba'].values()) * 52)}, your plan's pace), spent in six different ways.")))
+    ROT = L({"uniforme": "Igual o ano todo", "pulso": "1 semana sim, 1 não", "meses_alternados": "1 mês sim, 1 não", "trimestre": "1 mês por trimestre",
+             "semestre": "Tudo em 6 meses", "um_mes": "Tudo em 1 mês"},
+            {"uniforme": "Even all year", "pulso": "1 week on, 1 off", "meses_alternados": "1 month on, 1 off", "trimestre": "1 month per quarter",
+             "semestre": "All in 6 months", "um_mes": "All in 1 month"})
+    vis = st.selectbox(L("Ver", "View"), ["total"] + CANAIS, format_func=lambda c: L("Todas as mídias", "All channels") if c == "total" else NOME[c], key="vis_pulso")
+    alvo_c = CANAIS if vis == "total" else [vis]
+    vb = {c: P["verba"][c] for c in alvo_c}
+    maxc = {c: float(base[f"gasto_{c}"].max()) for c in CANAIS}
+    sims = []
+    for q, liga in D.CALENDARIOS.items():
+        n = D.simular_calendario(liga, vb, resposta, decay)
+        gasto = sum(vb.values()) * 52
+        val_ = sum(n[c] * LTV[c] for c in alvo_c) / 1000
+        pico = max(vb[c] * 52 / np.sum(liga) / maxc[c] for c in alvo_c)
+        sims.append(dict(q=q, contas=sum(n.values()), valor=val_, gasto=gasto, pico=pico))
+    sims = pd.DataFrame(sims).set_index("q")
+    ind = sims.valor / sims.valor["uniforme"] * 100
+    f = go.Figure(go.Bar(x=[ROT[q] for q in sims.index], y=ind, text=[br(x) for x in ind], textposition="outside",
+                         marker_color=[OURO if q == ind.idxmax() else ("#a9c6da" if sims.pico[q] > 1.2 else AZUL) for q in sims.index]))
+    lay(f, 360, showlegend=False)
+    f.update_yaxes(title=L("LTV do ano (igual o ano todo = 100)", "Annual LTV (even all year = 100)"), range=[0, 118], **EIXO)
+    st.plotly_chart(f, width="stretch")
+    st.dataframe(pd.DataFrame({L("Jeito de investir", "Way of spending"): [ROT[q] for q in sims.index], L("Contas no ano", "Accounts in the year"): sims.contas.values,
+                               "CAC (R$)": sims.gasto.values * 1000 / sims.contas.values, L("ROI esperado (%)", "Expected ROI (%)"): (sims.valor.values / sims.gasto.values - 1) * 100,
+                               L("Perde vs. uniforme (%)", "Loss vs. even (%)"): (ind.values - 100),
+                               L("Confiança", "Confidence"): [L("Baixa: gasto nunca testado", "Low: spend never tested") if x > 1.2 else L("Dentro do já visto", "Within past range") for x in sims.pico]}),
+                 hide_index=True, width="stretch", column_config={n: st.column_config.NumberColumn(format="%.0f") for n in
+                 [L("Contas no ano", "Accounts in the year"), "CAC (R$)", L("ROI esperado (%)", "Expected ROI (%)"), L("Perde vs. uniforme (%)", "Loss vs. even (%)")]})
+    caixa(L(f"<b>Resposta: investir igual rende mais.</b> Alternar semanas perde cerca de {br(100 - ind['pulso'])}%, alternar meses {br(100 - ind['meses_alternados'])}% e "
+            f"pôr tudo em 1 mês {br(100 - ind['um_mes'])}%. O motivo é a saturação: num pulso, a mídia recebe o dobro de verba de uma vez e entra na parte da curva que já "
+            "deitou.",
+            f"<b>Answer: spending evenly earns more.</b> Alternating weeks loses about {br(100 - ind['pulso'])}%, alternating months {br(100 - ind['meses_alternados'])}% and "
+            f"putting everything in 1 month {br(100 - ind['um_mes'])}%. The reason is saturation: in a pulse, the channel gets twice the money at once and lands on the "
+            "flat part of the curve.") + (L(" O adstock ameniza quando a pausa é curta: por isso alternar semanas perde bem menos do que alternar meses.",
+                                            " Adstock softens it when the pause is short: that's why alternating weeks loses far less than alternating months.") if com else ""))
+    st.markdown(L("**Quando o pulso faz sentido:** verba pequena demais para manter todas as mídias no ar, lançamento ou data comercial. Nesse caso, prefira pausas "
+                  "curtas.", "**When pulses make sense:** a budget too small to keep every channel on, a launch or a commercial date. In that case, prefer short "
+                             "pauses."))
+    if com:
+        st.caption(L("O MMM do Prisma foi montado com curvas que já nascem deitando (formato C). Se uma mídia precisar de um volume mínimo para engrenar (formato S), "
+                     "o pulso perde menos do que aparece aqui.",
+                     "Prisma's MMM uses curves that flatten from the start (C shape). If a channel needs a minimum volume to take off (S shape), pulses lose less than "
+                     "shown here."))
+
+    st.markdown(L("#### 3. Em que época do ano intensificar?", "#### 3. What time of year to push harder?") if com else
+                L("#### 2. Em que época do ano intensificar?", "#### 2. What time of year to push harder?"))
+    indice = SAZ["mmm" if com else "bruto"].to_numpy()
+    nomes_m = [MESES[m - 1] for m in SAZ.mes]
+    f = go.Figure()
+    f.add_bar(x=nomes_m, y=(SAZ.bruto - 1) * 100, name=L("Contas de cada mês (dado bruto)", "Accounts each month (raw data)"), marker_color=CINZA)
+    if com:
+        f.add_bar(x=nomes_m, y=(SAZ.mmm - 1) * 100, name=L("Procura natural (MMM)", "Natural demand (MMM)"), marker_color=AZUL)
+    lay(f, 340, barmode="group")
+    f.update_yaxes(title=L("% acima ou abaixo da média", "% above or below average"), **EIXO)
+    st.plotly_chart(f, width="stretch")
+    top = [nomes_m[i] for i in np.argsort(-indice)[:3]]
+    if com:
+        st.markdown(L(f"No dado bruto, **novembro** parece o melhor mês. O MMM mostra que não é procura: é a **promoção da Black Friday e a verba extra**. Tirando isso, as pessoas "
+                      f"procuram mais em **{top[0]}, {top[1]} e {top[2]}**.",
+                      f"In the raw data, **November** looks like the best month. The MMM shows it isn't demand: it's the **Black Friday promotion and the extra budget**. "
+                      f"Without them, people look for it most in **{top[0]}, {top[1]} and {top[2]}**."))
+    else:
+        st.warning(L(f"No dado bruto, os meses mais fortes são **{top[0]}, {top[1]} e {top[2]}**. Mas sem MMM não dá para saber se foi procura, promoção ou a própria verba.",
+                     f"In the raw data, the strongest months are **{top[0]}, {top[1]} and {top[2]}**. But without the MMM there's no way to tell whether it was demand, promotions "
+                     "or the budget itself."), icon="📈")
+    caixa(L("<b>O porém:</b> mês com mais procura não é, sozinho, mês em que o anúncio rende mais. Muita gente viria de qualquer jeito. O modelo "
+            "<b>não mede</b> se o anúncio funciona melhor na alta, então isso é uma hipótese sua. Escolha abaixo e veja o que muda.",
+            "<b>The catch:</b> a month with more demand isn't, by itself, a month when ads work better. Many people would come anyway. The model <b>doesn't measure</b> "
+            "whether ads work better in high season, so that's your assumption. Choose below and see what changes."), "passo")
+    sens = st.select_slider(L("Se a procura sobe 10%, o anúncio rende...", "If demand goes up 10%, the ad earns..."), [0.0, .5, 1.0, 1.5, 2.0], value=1.0,
+                            format_func=lambda x: L("igual", "the same") if x == 0 else L(f"{br(x * 10)}% a mais", f"{br(x * 10)}% more"))
+    orc_ano = orc * 52
+    cv, cn = D.ajustar_fronteira(FR.gasto, FR.valor), D.ajustar_fronteira(FR.gasto, FR.contas)   # curva suave de verba × resultado
+    vs_ = cv.prever
+    ano, mult = D.dividir_ano(orc_ano, vs_, indice, sens, float(FR.gasto.min()), float(FR.gasto.max()))
+    sem_m = 52 / 12
+    igual = np.full(12, orc_ano / 12)
+    ltv_mes = lambda b: vs_(b / sem_m) * mult * sem_m / 1000
+    cont_mes = cn.prever(ano / sem_m) * mult * sem_m
+    f = go.Figure()
+    f.add_bar(x=nomes_m, y=ano, marker_color=[OURO if a > orc_ano / 12 * 1.05 else AZUL for a in ano], text=[br(a) for a in ano], textposition="inside", insidetextanchor="end")
+    f.add_hline(y=orc_ano / 12, line=dict(color=CINZA_ESC, dash="dash", width=1.5))
+    lay(f, 340, showlegend=False)
+    f.update_yaxes(title=L("Verba do mês (R$ mil)", "Monthly budget (R$ K)"), tickformat=",.0f", range=[0, max(ano) * 1.15], **EIXO)
+    st.plotly_chart(f, width="stretch")
+    ganho_ano = (ltv_mes(ano).sum() / ltv_mes(igual).sum() - 1) * 100
+    fortes = [nomes_m[i] for i in range(12) if ano[i] > orc_ano / 12 * 1.05]
+    if sens == 0:
+        st.success(L("**Se o anúncio rende igual o ano todo, não há mês melhor:** o certo é dividir por igual. É o que o MMM supõe.",
+                     "**If ads work the same all year, there's no best month:** split it evenly. That's what the MMM assumes."), icon="📅")
+    else:
+        st.success(L(f"**Com essa hipótese, vale intensificar em {', '.join(fortes) if fortes else top[0]}** (barras douradas) e aliviar na baixa. O ganho sobre dividir por igual é de "
+                     f"**{br(ganho_ano, 1)}%** de LTV no ano." + (" É pouco: escolher bem **onde** investir pesa muito mais do que **quando**." if ganho_ano < 1 else ""),
+                     f"**Under this assumption, push harder in {', '.join(fortes) if fortes else top[0]}** (gold bars) and ease off in low season. The gain over an even split is "
+                     f"**{br(ganho_ano, 1)}%** of annual LTV." + (" That's small: choosing **where** to invest matters far more than **when**." if ganho_ano < 1 else "")), icon="📅")
+    with st.expander(L("Ver mês a mês: verba, contas, CAC e ROI", "See month by month: budget, accounts, CAC and ROI")):
+        st.dataframe(pd.DataFrame({L("Mês", "Month"): nomes_m, L("Verba (R$ mil)", "Budget (R$ K)"): ano, L("Contas esperadas", "Expected accounts"): cont_mes,
+                                   "CAC (R$)": ano * 1000 / cont_mes, L("ROI esperado (%)", "Expected ROI (%)"): (ltv_mes(ano) / ano - 1) * 100}).round(0),
+                     hide_index=True, width="stretch")
+    st.caption(L("Para medir de verdade, faça o mesmo teste por região na alta e na baixa e compare o efeito, como no "
+                 "[Multiverso](https://multiverso-geolift.streamlit.app/). O preço da mídia também muda na alta: na Black Friday, o leilão costuma encarecer.",
+                 "To really measure it, run the same regional test in high and low season and compare the effect, as in "
+                 "[Multiverso](https://multiverso-geolift.streamlit.app/). Media prices also change in high season: on Black Friday, auctions tend to get pricier."))
+
+# ================================================================== COM OU SEM
+with aba[3]:
     st.markdown(L("### Com ou sem MMM: o que muda na verba", "### With or without MMM: what changes in the budget"))
     st.markdown(L("Mesma verba, duas decisões. **Sem MMM**, só a curva de Hill de cada campanha decide, com as contas que a plataforma mostra. "
                   "**Com MMM**, ele divide entre as mídias e a curva de Hill divide dentro de cada uma.",
@@ -469,7 +669,7 @@ regional experiment, as in [Multiverso](https://multiverso-geolift.streamlit.app
 """))
 
 # ================================================================== DENTRO DA MÍDIA
-with aba[3]:
+with aba[4]:
     st.markdown(L("### Dentro de cada mídia", "### Inside each channel"))
     c = st.selectbox(L("Mídia", "Channel"), CANAIS, format_func=NOME.get, key="dentro")
     st.markdown(L("Cada linha é uma campanha. A **estrela** é o gasto de hoje e o **losango** é o do plano. Onde a linha deita, mais verba "
@@ -502,7 +702,7 @@ with aba[3]:
                  hide_index=True, width="stretch")
 
 # ================================================================== CONFIANÇA
-with aba[4]:
+with aba[5]:
     st.markdown(L("### Dá para confiar?", "### Can you trust it?"))
     st.markdown(L("O MMM não dá um número, dá uma **faixa**. Quanto mais larga, mais vale testar antes de mexer.",
                   "The MMM doesn't give a number, it gives a **range**. The wider it is, the more it pays to test before moving."))
@@ -525,7 +725,7 @@ with aba[4]:
     st.markdown(L("""
 #### O que o Dédalo não faz
 - **Não separa campanhas pelo MMM.** Dentro da mídia ele depende do que a plataforma mostra.
-- **Não prevê sazonalidade.** O plano vale para um mês comum.
+- **Não mede se o anúncio rende mais na alta.** Na aba “Quando investir”, isso é uma hipótese que você escolhe.
 - **Não troca o teste.** Mudança grande pede confirmação: [DaVinci](https://testeabdesenho.streamlit.app/) desenha,
   [Multiverso](https://multiverso-geolift.streamlit.app/) mede por região.
 
@@ -536,7 +736,7 @@ campanhas soma exatamente o gasto da mídia em cada semana, e as curvas do MMM s
 """, """
 #### What Dédalo doesn't do
 - **It doesn't separate campaigns through the MMM.** Inside a channel it depends on what the platform shows.
-- **It doesn't predict seasonality.** The plan holds for an ordinary month.
+- **It doesn't measure whether ads work better in high season.** In the “When to invest” tab, that's an assumption you choose.
 - **It doesn't replace testing.** Big changes need confirmation: [DaVinci](https://testeabdesenho.streamlit.app/) designs the test,
   [Multiverso](https://multiverso-geolift.streamlit.app/) measures it by region.
 
@@ -547,13 +747,15 @@ spend adds up exactly to channel spend every week, and the MMM curves are the on
 """))
 
 # ================================================================== GLOSSÁRIO
-with aba[5]:
+with aba[6]:
     for t, d in L([
         ("MMM (Marketing Mix Modeling)", "Modelo que olha o histórico da empresa toda e estima quanto cada mídia trouxe de verdade."),
         ("Conta incremental", "Conta que não existiria sem a mídia."), ("Conta atribuída", "Conta que a plataforma credita ao anúncio."),
         ("Régua", "Contas incrementais ÷ contas atribuídas. Corrige o que a plataforma mostra."),
         ("Curva de Hill", "Curva que sobe e depois deita: quanto mais verba, menos o próximo real traz."),
         ("Saturação", "Quando a curva deitou e mais verba quase não traz resultado."),
+        ("Adstock", "O efeito do anúncio que fica para as semanas seguintes."), ("Pulso", "Alternar períodos com e sem investimento."),
+        ("ROI esperado", "(LTV − verba) ÷ verba. Quanto sobra para cada real investido."),
         ("CAC", "Verba ÷ contas novas."), ("LTV", "Margem que uma conta deixa enquanto está ativa."),
         ("LTV:CAC", "Quantas vezes o valor da conta paga o custo dela."),
         ("ROAS ponderado (blended)", "Receita total ÷ verba total."), ("Volta do próximo R$ 1", "Quanto o próximo real gasto traz de LTV. Abaixo de 1, não se paga."),
@@ -564,6 +766,8 @@ with aba[5]:
         ("Yardstick", "Incremental accounts ÷ attributed accounts. It corrects what the platform shows."),
         ("Hill curve", "A curve that rises and then flattens: the more budget, the less the next real brings."),
         ("Saturation", "When the curve has flattened and more budget barely brings results."),
+        ("Adstock", "The ad's effect that carries over into the following weeks."), ("Pulse", "Alternating periods with and without spending."),
+        ("Expected ROI", "(LTV − budget) ÷ budget. What's left for each real invested."),
         ("CAC", "Budget ÷ new accounts."), ("LTV", "The margin an account leaves while it's active."),
         ("LTV:CAC", "How many times an account's value covers its cost."),
         ("Blended ROAS", "Total revenue ÷ total budget."), ("Return on the next R$ 1", "How much LTV the next real brings. Below 1, it doesn't pay off."),
