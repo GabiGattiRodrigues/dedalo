@@ -7,3 +7,7 @@ headless = true
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# app sem dado sensível: mostrar o erro completo ajuda a corrigir
+showErrorDetails = "full"
