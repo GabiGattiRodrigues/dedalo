@@ -1,4 +1,5 @@
 """Dédalo: quanto investir em cada mídia, do canal até a campanha."""
+import base64
 from pathlib import Path
 
 import numpy as np
@@ -334,10 +335,13 @@ with aba[0]:
     st.plotly_chart(f, width="stretch")
 
     st.markdown(L("#### O CAC subiu ou o ROAS caiu? Pergunte à Abigail", "#### CAC went up or ROAS dropped? Ask Abigail"))
-    caixa(L("O Dédalo decide <b>para onde vai a verba</b>. Quem explica <b>o que aconteceu com as campanhas</b> é a <b>Abigail</b>, a agente de Marketing e CRM do Dashboard "
+    fala = L("O Dédalo decide <b>para onde vai a verba</b>. Quem explica <b>o que aconteceu com as campanhas</b> é a <b>Abigail</b>, a agente de Marketing e CRM do Dashboard "
             "Inteligente. Experimente perguntar a ela: <i>“por que o ROAS caiu?”</i>, <i>“quais as campanhas com o pior CAC?”</i> ou <i>“onde investir a verba?”</i>.",
             "Dédalo decides <b>where the budget goes</b>. The one who explains <b>what happened to the campaigns</b> is <b>Abigail</b>, the Marketing and CRM agent in the "
-            "Dashboard Inteligente. Try asking her: <i>“why did ROAS drop?”</i>, <i>“which campaigns have the worst CAC?”</i> or <i>“where should I invest the budget?”</i>."))
+            "Dashboard Inteligente. Try asking her: <i>“why did ROAS drop?”</i>, <i>“which campaigns have the worst CAC?”</i> or <i>“where should I invest the budget?”</i>.")
+    foto = base64.b64encode((RAIZ / "assets/abigail.png").read_bytes()).decode()
+    st.markdown(f'<div style="display:flex;gap:16px;align-items:center;margin-bottom:16px"><img src="data:image/png;base64,{foto}" alt="Abigail" '
+                f'style="width:96px;flex:none"><div class="caixa" style="flex:1">{fala}</div></div>', unsafe_allow_html=True)
     st.link_button(L("Conversar com a Abigail ↗", "Chat with Abigail ↗"), "https://dashboardinteligente.streamlit.app/?agente=marketing" + L("", "&lang=en"))
     st.caption(L("Ela responde sobre as campanhas da base dela, que é outra. A ligação é de uso: ela acha o problema, o Dédalo divide a verba.",
                  "She answers about the campaigns in her own dataset, which is a different one. The link is in how you use them: she finds the problem, Dédalo splits the budget."))
