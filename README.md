@@ -3,6 +3,8 @@
 A área tem uma verba para o mês. O **MMM** decide quanto vai para cada mídia e as **curvas de Hill** decidem quanto vai para
 cada campanha. Para quem ainda não tem MMM, há o modo **só curva de Hill**.
 
+📓 **Código explicado passo a passo:** [abrir no Colab](https://colab.research.google.com/github/GabiGattiRodrigues/dedalo/blob/main/dedalo.ipynb) (com de-para em SQL).
+
 🌐 Português e inglês: botão no topo (ou `?lang=en` na URL).
 
 ## O que tem
