@@ -111,6 +111,8 @@ i18n.seletor()
 h1, h2 = st.columns([1, 1.25], vertical_alignment="center", gap="large")
 with h1:
     st.image(str(RAIZ / "assets/capa.jpg"), width="stretch")
+    st.caption(L("Imagem: [blog.voeventonorte.com.br](https://blog.voeventonorte.com.br/mitogrego_dedalo_icaro/), autoria não identificada.",
+                 "Image: [blog.voeventonorte.com.br](https://blog.voeventonorte.com.br/mitogrego_dedalo_icaro/), artist unknown."))
 with h2:
     st.markdown("# Dédalo")
     st.markdown(L("**A área tem uma verba para o mês. Quanto vai para cada mídia e para cada campanha?**",

@@ -23,6 +23,9 @@ cada campanha. Para quem ainda não tem MMM, há o modo **só curva de Hill**.
 Toda sintética. É a base do Prisma, com cada mídia aberta em campanhas: o gasto das campanhas soma exatamente o da mídia em cada
 semana. LTV, margem e tempo de vida são valores inventados e editáveis na tela.
 
+## Imagem da capa
+Retirada de [blog.voeventonorte.com.br](https://blog.voeventonorte.com.br/mitogrego_dedalo_icaro/), que não informa o autor da pintura.
+
 ## Rodar
 `pip install -r requirements.txt` e `streamlit run app.py`. Para refazer a base: `python dados/gerar_campanhas.py`.
 
