@@ -309,7 +309,7 @@ with aba[0]:
                         + (L(" · 👀 testar antes", " · 👀 test first") if var[q] > .1 and q.split("|")[1] in SUSPEITAS else ""),
                         c_hj: prop_k[q] * SEM_MES} for q in ks])
     st.dataframe(tb, hide_index=True, width="stretch", height=38 + 35 * len(tb), column_config={
-        n: st.column_config.NumberColumn(format=f_) for n, f_ in {**FMT, c_pl: "%.0f", c_hj: "%.0f", c_var: "%+.0f", c_n: "%.0f"}.items()})
+        n: st.column_config.NumberColumn(format=f_) for n, f_ in {**FMT, c_pl: "%.0f", c_hj: "%.0f", c_var: "%+.0f", c_n: "%.0f"}.items()} | {c_faz: st.column_config.TextColumn(width=210)})
     st.caption(L("“Hoje” já está ajustado para o tamanho da verba informada. Nenhuma campanha passa do maior gasto semanal que já teve. "
                  "👀 = campanha que costuma pegar gente que já viria (marca, remarketing, cupom): a curva dela pode ser otimista. ROI negativo = campanha que só está no plano por causa do gasto mínimo.",
                  "“Today” is already scaled to the budget entered. No campaign goes above the highest weekly spend it has had. "
