@@ -144,3 +144,74 @@ def ajustar_fronteira(gasto, resultado):
     x, y = np.asarray(gasto, float), np.asarray(resultado, float)
     p, _ = curve_fit(M.hill, x, y, p0=[y.max() * 1.5, np.median(x), 1.0], bounds=([y.max() * .8, x.min() * .1, .3], [y.max() * 20, x.max() * 30, 3]), maxfev=20000)
     return Curva(*map(float, p))
+
+
+# ------------------------------------------------------------------ simulador de calendário
+def com_formato(curva, alfa, x0):
+    """Mesma curva com outro formato (alfa > 1 = S), passando pelo mesmo ponto no gasto x0.
+
+    Assim a comparação é justa: no ritmo normal as duas trazem o mesmo número de contas.
+    """
+    if alfa is None or x0 <= 0:
+        return curva
+    beta = float(curva.prever(x0)) * (x0**alfa + curva.gamma**alfa) / x0**alfa
+    return Curva(beta, curva.gamma, alfa)
+
+
+def calendario_pulso(semanas, no_ar, pausa, resto_pct):
+    """Peso de cada semana: 1 no ar, resto_pct% na pausa."""
+    ciclo = no_ar + pausa
+    return np.where(np.arange(semanas) % ciclo < no_ar, 1.0, resto_pct / 100)
+
+
+def simular_semanas(pesos, verba_total, partes, curvas, decay, indice=None):
+    """Gasto e contas por canal em cada semana. `partes` = fatia da verba de cada canal (soma 1).
+
+    As contas vão até LAG − 1 semanas depois do fim, que é quando o efeito do último gasto acaba.
+    """
+    pesos = np.asarray(pesos, float)
+    gasto = verba_total * pesos / pesos.sum()
+    mult = np.ones(len(pesos) + LAG - 1) if indice is None else np.asarray(indice)
+    contas = {c: curvas[c].prever(np.convolve(gasto * partes[c], pesos_adstock(decay[c]))) * mult for c in partes}
+    return gasto, contas
+
+
+# ------------------------------------------------------------------ sugestão de calendário
+FOLGA = 1.2      # numa semana cheia, até 20% acima do máximo que já foi gasto
+GANHO_MIN = 1.0  # abaixo de 1% de ganho, fica o uniforme: é mais simples de operar
+
+
+def candidatos(semanas, indice):
+    """Calendários testados: liga e pausa, com ou sem verba na pausa, e (se houver) seguindo a procura do ano."""
+    pulsos = [(1, 0, 0)] + [(a, p, r) for a in (1, 2, 3, 4, 6, 8) for p in (1, 2, 3, 4, 6, 8) for r in (0, 30, 50)
+                            if a + p <= semanas / 2]
+    ondas = (0, 1, 2, 3, 5, 8) if np.ptp(indice) > 1e-9 else (0,)
+    regras = [(a, p, r, k) for k in ondas for a, p, r in pulsos]
+    onda = np.asarray(indice, float)[:semanas]
+    pesos = np.array([calendario_pulso(semanas, a, p, r) * onda**k for a, p, r, k in regras])
+    return regras, pesos / pesos.mean(axis=1, keepdims=True)
+
+
+def sugerir_calendario(curvas, verba, decay, valor, teto, semanas, indice):
+    """Testa todos os candidatos e devolve o melhor. Dicionários por mídia (ou uma campanha só).
+
+    `verba` = média semanal; `teto` = maior gasto semanal já visto. Calendário que passa muito do teto sai da
+    disputa, porque ali a curva é chute.
+    """
+    regras, pesos = candidatos(semanas, indice)
+    contas = {}
+    pode = np.ones(len(regras), bool)
+    for c in verba:
+        w = pesos_adstock(decay[c])
+        efeito = np.zeros((len(regras), semanas + LAG - 1))
+        for i, wi in enumerate(w):
+            efeito[:, i:i + semanas] += wi * pesos * verba[c]
+        contas[c] = (curvas[c].prever(efeito) * indice).sum(axis=1)
+        pode &= pesos.max(axis=1) * verba[c] <= max(FOLGA * teto[c], verba[c] * 1.0001)
+    pode[0] = True
+    total = sum(contas[c] * valor[c] for c in verba)
+    melhor = int(np.argmax(np.where(pode, total, -np.inf)))
+    if (total[melhor] / total[0] - 1) * 100 < GANHO_MIN:
+        melhor = 0
+    return dict(regra=regras[melhor], pesos=pesos[melhor], ganho=(total[melhor] / total[0] - 1) * 100,
+                contas=float(sum(contas[c][melhor] for c in verba)), valor=float(total[melhor]), testados=int(pode.sum()))

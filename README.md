@@ -10,6 +10,7 @@ cada campanha. Para quem ainda não tem MMM, há o modo **só curva de Hill**.
   meta e até onde o próximo real ainda se paga.
 - **Como a verba é decidida:** passo a passo com os números da tela, no modo com MMM e no modo só curva de Hill.
 - **Quando investir:** adstock de cada mídia, pulsos × investimento uniforme e em que época do ano intensificar.
+- **Simulador:** monte o seu calendário (pulso, pausa, mês a mês), mude adstock, formato da curva e sazonalidade e compare com o uniforme. No fim, ele **sugere o melhor calendário** para o cenário geral e para cada campanha, e mostra quais perdem menos se algo precisar parar.
 - **Com ou sem MMM:** as duas decisões lado a lado e qual acerta mais na base simulada.
 - **Dá para confiar?** Faixa de erro do MMM por mídia e os limites do método.
 
@@ -18,6 +19,10 @@ cada campanha. Para quem ainda não tem MMM, há o modo **só curva de Hill**.
    [Prisma](https://prisma-mmm.streamlit.app/), treinadas com o Google Meridian e calibradas com experimento.
 2. A verba é dividida entre as mídias para trazer o máximo de LTV.
 3. Dentro de cada mídia, curvas de Hill por campanha (o método do [Ícaro](https://icarocurvahill.streamlit.app/)) fazem a divisão.
+
+## Conversa com a Abigail
+A [Abigail](https://dashboardinteligente.streamlit.app/?agente=marketing), agente de Marketing e CRM do Dashboard Inteligente, explica o que
+aconteceu com as campanhas; o Dédalo decide para onde vai a verba.
 
 ## Base
 Toda sintética. É a base do Prisma, com cada mídia aberta em campanhas: o gasto das campanhas soma exatamente o da mídia em cada
