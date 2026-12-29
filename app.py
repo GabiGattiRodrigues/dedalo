@@ -1,11 +1,23 @@
 """Dédalo: quanto investir em cada mídia, do canal até a campanha."""
 import base64
+import importlib
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+# No Streamlit Cloud, uma atualização pode trazer o app.py novo e manter na memória os módulos antigos.
+# Aqui eles são relidos sempre que o arquivo mudou.
+for _nome in ("dedalo.i18n", "dedalo.modelo", "dedalo.decisao"):
+    _novo = _nome not in sys.modules
+    _mod = importlib.import_module(_nome)
+    _data = Path(_mod.__file__).stat().st_mtime_ns
+    if not _novo and getattr(_mod, "_lido_em", None) != _data:
+        importlib.reload(_mod)
+    _mod._lido_em = _data
 
 from dedalo import decisao as D
 from dedalo import i18n
@@ -22,12 +34,8 @@ VERDE, VERMELHO = "#1baf7a", "#e34948"
 st.markdown("""
 <style>
 h1, h2, h3 {letter-spacing: -0.01em;}
-.caixa {background:#f3f7fa; border-left:4px solid #2f6f9f; padding:12px 16px; border-radius:6px; margin:6px 0 14px;}
-.passo {background:#fdf7ec; border-left:4px solid #d9962b; padding:12px 16px; border-radius:6px; margin:6px 0 14px;}
-@media (prefers-color-scheme: dark) {
-  .caixa, .caixa *, .passo, .passo * {color:#fff !important;}
-  .caixa {background:#15242f;} .passo {background:#33270f;}
-}
+.caixa {background:rgba(47,111,159,.10); border-left:4px solid #2f6f9f; padding:12px 16px; border-radius:6px; margin:6px 0 14px;}
+.passo {background:rgba(217,150,43,.13); border-left:4px solid #d9962b; padding:12px 16px; border-radius:6px; margin:6px 0 14px;}
 </style>""", unsafe_allow_html=True)
 
 NOME = {"google_search": "Google Search", "meta": "Meta", "tiktok": "TikTok", "youtube": "YouTube",
